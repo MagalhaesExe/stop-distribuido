@@ -1,6 +1,6 @@
 # Especificação do Protocolo: Stop Distribuído
 
-Versão 1.1 (09/12/2026)
+Versão 1.2 (09/12/2026)
 
 Este documento define **como** clientes (navegadores) e servidor se comunicam:
 transporte, formato das mensagens, vocabulário, máquina de estados da sala,
@@ -190,6 +190,8 @@ Uma resposta é **automaticamente inválida** (não vai à votação) se:
   **Empate conta como válida** (benefício da dúvida).
 - Votos não enviados (ou jogador que não votou no prazo) contam como **válida**.
 - Prazo de votação: padrão **45 segundos**.
+- A votação termina quando **todos votaram** ou quando o prazo vence. Como na coleta,
+  `enviar_votos` repetido ou atrasado é **ignorado sem erro**.
 
 ### 6.5 Pontuação (regra clássica)
 Para cada categoria, considerando apenas respostas válidas, normalizadas
@@ -206,6 +208,8 @@ Para cada categoria, considerando apenas respostas válidas, normalizadas
 - `modo = "pontos"`: termina ao final da rodada em que alguém atingir `limite` pontos,
   ou quando as 22 letras acabarem.
 - Vencedores: maior placar (empate → todos os empatados vencem).
+- Na última rodada o servidor envia `resultado_rodada` e, logo depois, `partida_encerrada`;
+  a sala volta sozinha para `AGUARDANDO` e o dono pode iniciar outra partida.
 
 ### 6.7 Letras
 Sorteadas **sem repetição** dentro da partida, excluindo `K, W, X, Y`.
@@ -217,7 +221,7 @@ Sorteadas **sem repetição** dentro da partida, excluindo `K, W, X, Y`.
 | Situação | Comportamento do servidor |
 |---|---|
 | Jogador desconecta em `AGUARDANDO` | Removido; `sala_atualizada` em broadcast |
-| Jogador desconecta durante a rodada | Removido; deixa de ser esperado na coleta/votação (não trava a sala) |
+| Jogador desconecta durante a partida | Removido; sai do placar e deixa de ser esperado na coleta/votação (se era o último que faltava, a fase avança na hora) |
 | **Dono** desconecta | Próximo jogador (ordem de entrada) vira dono; `sala_atualizada` |
 | Restam menos de 2 jogadores em jogo | Partida cancelada, sala volta para `AGUARDANDO` |
 | Sala fica vazia | Sala é removida da memória |
