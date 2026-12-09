@@ -1,0 +1,68 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #f4f4f6;
+  color: #222;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1.5rem;
+  background: #1f3a5f;
+  color: #fff;
+}
+
+header h1 { margin: 0; font-size: 1.4rem; }
+
+.status { font-size: 0.9rem; opacity: 0.85; }
+
+main {
+  max-width: 640px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+.tela {
+  background: #fff;
+  border-radius: 8px;
+  padding: 1.5rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+form { display: flex; flex-direction: column; gap: 1rem; }
+
+label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; }
+
+input, select, textarea {
+  padding: 0.5rem;
+  font-size: 1rem;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+}
+
+button {
+  padding: 0.6rem 1rem;
+  font-size: 1rem;
+  border: none;
+  border-radius: 4px;
+  background: #1f3a5f;
+  color: #fff;
+  cursor: pointer;
+}
+
+button:disabled { background: #999; cursor: not-allowed; }
+
+.erro {
+  padding: 0.75rem 1rem;
+  border-radius: 4px;
+  background: #fde2e1;
+  color: #8a1c17;
+}
+
+#lista-jogadores li { padding: 0.25rem 0; }
+
+.marcador { color: #666; font-size: 0.9rem; }

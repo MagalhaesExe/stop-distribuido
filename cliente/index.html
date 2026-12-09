@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stop Distribuído</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Stop Distribuído</h1>
+    <span id="status-conexao" class="status">conectando...</span>
+  </header>
+
+  <main>
+    <p id="erro" class="erro" hidden></p>
+
+    <section id="tela-entrada" class="tela">
+      <form id="form-entrada">
+        <label>Seu nome
+          <input id="campo-nome" maxlength="20" required autocomplete="off">
+        </label>
+        <label>Sala
+          <input id="campo-sala" maxlength="20" required autocomplete="off">
+        </label>
+        <button type="submit" id="botao-entrar" disabled>Entrar</button>
+      </form>
+    </section>
+
+    <section id="tela-lobby" class="tela" hidden>
+      <h2>Sala <span id="nome-sala"></span></h2>
+      <p>Estado: <strong id="estado-sala"></strong></p>
+      <h3>Jogadores</h3>
+      <ul id="lista-jogadores"></ul>
+      <!-- TODO [Cliente] Lobby + configuração do dono:
+           formulário (categorias, modo, limite) visível só para o dono,
+           enviando iniciar_partida -->
+    </section>
+
+    <!-- TODO [Cliente] Formulário da rodada + botão STOP (tela-rodada) -->
+    <!-- TODO [Cliente] Tela de votação (tela-votacao) -->
+    <!-- TODO [Cliente] Placar / resultado final (tela-resultado) -->
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
