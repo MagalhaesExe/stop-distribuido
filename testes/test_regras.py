@@ -38,7 +38,6 @@ class TestRespostasCompletas(unittest.TestCase):
         self.assertFalse(regras.respostas_completas({"nome": "Ana"}, self.categorias))
 
 
-@unittest.skip("TODO [Servidor] Rodadas: sortear letra")
 class TestSortearLetra(unittest.TestCase):
     def test_nao_repete(self):
         rng = random.Random(42)
@@ -54,7 +53,6 @@ class TestSortearLetra(unittest.TestCase):
             self.assertNotIn(regras.sortear_letra(set(), random.Random(semente)), "KWXY")
 
 
-@unittest.skip("TODO [Regras] Invalidar vazias / letra errada")
 class TestAutoInvalidas(unittest.TestCase):
     def test_vazia_e_letra_errada(self):
         respostas = {
@@ -70,7 +68,6 @@ class TestAutoInvalidas(unittest.TestCase):
         self.assertEqual(regras.auto_invalidas({"Ana": {"pais": "Áustria"}}, "A"), {"Ana": set()})
 
 
-@unittest.skip("TODO [Regras] Apurar votos (maioria)")
 class TestApurarVotos(unittest.TestCase):
     respostas = {"Ana": {"cor": "Magenta"}, "Bia": {"cor": "Marrom"}, "Caio": {"cor": "Mostarda"}}
     sem_auto = {"Ana": set(), "Bia": set(), "Caio": set()}
@@ -96,7 +93,6 @@ class TestApurarVotos(unittest.TestCase):
         self.assertEqual(regras.apurar_votos(self.respostas, {}, auto)["Ana"], {"cor"})
 
 
-@unittest.skip("TODO [Regras] Calcular pontos (10/5/0)")
 class TestCalcularPontos(unittest.TestCase):
     def test_unica_repetida_invalida(self):
         respostas = {
@@ -115,7 +111,6 @@ class TestCalcularPontos(unittest.TestCase):
         )
 
 
-@unittest.skip("TODO [Regras] Verificar fim da partida")
 class TestFimDaPartida(unittest.TestCase):
     def test_modo_rodadas(self):
         self.assertFalse(regras.partida_terminou("rodadas", 3, 2, {"Ana": 50}))
