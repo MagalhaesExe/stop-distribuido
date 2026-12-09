@@ -41,8 +41,7 @@ class Jogador:
         await self.ws.send_str(texto)
 
 
-def _nao_implementado(funcionalidade: str) -> ErroProtocolo:
-    return ErroProtocolo(protocolo.ESTADO_INVALIDO, f"{funcionalidade}: ainda não implementado")
+EM_PARTIDA = (Estado.JOGANDO, Estado.COLETANDO, Estado.VOTANDO, Estado.RESULTADO)
 
 
 def _validar_config(data: dict) -> tuple[list[str], str, int]:
@@ -114,16 +113,35 @@ class Sala:
             self.dono = jogador.nome
 
     async def remover(self, nome: str) -> None:
+        """saída ou queda de um jogador, em qualquer estado (seção 7)."""
         self.jogadores.pop(nome, None)
         if self.dono == nome:
             self.dono = next(iter(self.jogadores), None)
-        # TODO [Servidor] Desconexões e timeouts:
-        #   - com partida em andamento e menos de config.MIN_JOGADORES,
-        #     cancelar o timer (self.prazo) e voltar para AGUARDANDO;
-        #   - em COLETANDO/VOTANDO, se todos os que restaram já enviaram,
-        #     avançar de fase sem esperar o prazo.
-        if not self.vazia:
-            await self.enviar_estado()
+        if self.vazia:
+            # a sala vai ser descartada: timer órfão não pode ficar rodando
+            self._cancelar_prazo()
+            return
+
+        if self.estado in EM_PARTIDA:
+            # quem saiu não pontua, não vota e não é mais esperado
+            self.placar.pop(nome, None)
+            self.respostas.pop(nome, None)
+            self.votos.pop(nome, None)
+            if len(self.jogadores) < config.MIN_JOGADORES:
+                self._cancelar_prazo()
+                self.estado = Estado.AGUARDANDO
+                log.info("sala %s: partida cancelada, jogadores insuficientes", self.nome)
+            elif self.estado == Estado.COLETANDO and self._todos_em(self.respostas):
+                # era o último que faltava: não precisa esperar o prazo
+                await self._iniciar_votacao()
+                return
+            elif self.estado == Estado.VOTANDO and self._todos_em(self.votos):
+                await self._apurar()
+                return
+        await self.enviar_estado()
+
+    def _todos_em(self, feitos: dict) -> bool:
+        return all(j in feitos for j in self.jogadores)
 
     def estado_publico(self) -> dict:
         """dados da mensagem `sala_atualizada`."""
@@ -270,7 +288,41 @@ class Sala:
         if self.estado != Estado.VOTANDO or self.rodada != rodada:
             return
         log.info("sala %s: prazo da votação esgotado", self.nome)
-        # TODO [Servidor] Votação (prazo 45s): apurar com os votos que chegaram
+        await self._apurar()
+
+    async def _apurar(self) -> None:
+        """VOTANDO -> RESULTADO, ou fim da partida se a condição do dono foi atingida."""
+        invalidas = regras.apurar_votos(self.respostas, self.votos, self.automaticas)
+        pontos = regras.calcular_pontos(self.respostas, invalidas, self.categorias)
+        for jogador, por_categoria in pontos.items():
+            self.placar[jogador] = self.placar.get(jogador, 0) + sum(por_categoria.values())
+        self._cancelar_prazo()
+        terminou = regras.partida_terminou(
+            self.modo, self.limite, self.rodada, self.placar
+        ) or len(self.letras_usadas) == len(config.LETRAS)
+        # FIM já aqui, antes do await: se ficasse RESULTADO durante o broadcast,
+        # um proxima_rodada do dono no meio abriria uma rodada numa partida que acabou
+        self.estado = Estado.FIM if terminou else Estado.RESULTADO
+        log.info("sala %s: resultado da rodada %d, placar %s", self.nome, self.rodada, self.placar)
+
+        await self.broadcast(
+            protocolo.RESULTADO_RODADA, {"pontos": pontos, "placar": dict(self.placar)}
+        )
+        if terminou:
+            await self._encerrar_partida()
+        else:
+            await self.enviar_estado()
+
+    def _ler_votos(self, nome: str, data: dict) -> dict[str, dict[str, bool]]:
+        """`data.votos` só com jogadores e categorias da rodada, sem voto em si mesmo."""
+        bruto = data.get("votos")
+        if not isinstance(bruto, dict):
+            raise ErroProtocolo(protocolo.MENSAGEM_INVALIDA, "campo 'votos' obrigatório")
+        return {
+            jogador: {c: v for c, v in cats.items() if c in self.categorias and isinstance(v, bool)}
+            for jogador, cats in bruto.items()
+            if jogador in self.respostas and jogador != nome and isinstance(cats, dict)
+        }
 
     def _ler_respostas(self, data: dict) -> dict[str, str]:
         """`data.respostas` só com as categorias da partida, e sempre texto."""
@@ -331,22 +383,25 @@ class Sala:
         self.respostas[nome] = self._ler_respostas(data)
         # decide antes de qualquer await: se o progresso fosse antes, duas
         # respostas chegando juntas veriam "todos enviaram" e abririam duas votações
-        if all(j in self.respostas for j in self.jogadores):
+        if self._todos_em(self.respostas):
             await self._iniciar_votacao()
         else:
             await self._enviar_progresso("coleta", self.respostas)
 
     async def receber_votos(self, nome: str, data: dict) -> None:
-        """mensagem `enviar_votos` (uma vez por jogador, em VOTANDO).
-
-        TODO [Servidor] Votação (prazo 45s)
-          guardar os votos, broadcast `progresso` (fase "votacao") e, se todos
-          votaram: regras.apurar_votos, regras.calcular_pontos, somar no placar,
-          estado RESULTADO e broadcast `resultado_rodada`. Se
-          regras.partida_terminou (ou as letras acabaram): self._encerrar_partida().
-        """
+        """mensagem `enviar_votos` (uma vez por jogador, em VOTANDO)."""
+        if self.estado in (Estado.RESULTADO, Estado.FIM):
+            # o prazo fechou enquanto o voto vinha: mesmo caso da resposta atrasada
+            return
         self._exigir_estado(Estado.VOTANDO)
-        raise _nao_implementado("enviar_votos")
+        if nome in self.votos:
+            return
+        self.votos[nome] = self._ler_votos(nome, data)
+        # mesma regra da coleta: decide antes do await, senão apura duas vezes
+        if self._todos_em(self.votos):
+            await self._apurar()
+        else:
+            await self._enviar_progresso("votacao", self.votos)
 
     async def proxima_rodada(self, nome: str, data: dict) -> None:
         """mensagem `proxima_rodada` (só o dono, em RESULTADO)."""

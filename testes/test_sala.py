@@ -296,5 +296,166 @@ class TestTempoDaRodada(BaseSala):
         self.assertIsNone(stop["data"]["por"])
 
 
+
+class BaseVotacao(BaseRodada):
+    """sala com Ana, Bia e Caio já em VOTANDO, todo mundo com respostas diferentes."""
+
+    limite = 3
+
+    async def asyncSetUp(self):
+        await BaseSala.asyncSetUp(self)
+        self.ws["Caio"] = WsFalso()
+        self.sala.adicionar(Jogador("Caio", self.ws["Caio"]))
+        await self.sala.iniciar_partida("Ana", {**CONFIG_OK, "limite": self.limite})
+        self.letra = self.sala.letra
+        for i, nome in enumerate(("Ana", "Bia", "Caio")):
+            r = {"respostas": {c: f"{self.letra}{c}{i}" for c in CONFIG_OK["categorias"]}}
+            await (self.sala.receber_stop if i == 0 else self.sala.receber_respostas)(nome, r)
+        assert self.sala.estado == Estado.VOTANDO
+
+    def ultima(self, nome: str, tipo: str) -> dict:
+        return [m["data"] for m in self.ws[nome].recebidas if m["type"] == tipo][-1]
+
+
+class TestVotacao(BaseVotacao):
+    async def test_maioria_anula_e_placar_soma(self):
+        contra_ana = {"votos": {"Ana": {"cor": False}}}
+        await self.sala.receber_votos("Bia", contra_ana)
+        self.assertEqual(self.ultima("Ana", protocolo.PROGRESSO), {"fase": "votacao", "concluidos": 1, "total": 3})
+        self.assertEqual(self.sala.estado, Estado.VOTANDO)
+
+        await self.sala.receber_votos("Caio", contra_ana)
+        await self.sala.receber_votos("Ana", {"votos": {}})
+
+        self.assertEqual(self.sala.estado, Estado.RESULTADO)
+        self.assertIsNone(self.sala.prazo)
+        resultado = self.ultima("Bia", protocolo.RESULTADO_RODADA)
+        self.assertEqual(resultado["pontos"]["Ana"], {"nome": 10, "cor": 0, "fruta": 10})
+        self.assertEqual(resultado["placar"], {"Ana": 20, "Bia": 30, "Caio": 30})
+
+    async def test_voto_em_si_mesmo_e_lixo_sao_descartados(self):
+        await self.sala.receber_votos(
+            "Ana", {"votos": {"Ana": {"cor": False}, "Bia": {"cor": "false", "intrusa": False}, "Zé": {}}}
+        )
+        self.assertEqual(self.sala.votos["Ana"], {"Bia": {}})
+
+    async def test_voto_repetido_e_ignorado(self):
+        await self.sala.receber_votos("Bia", {"votos": {"Ana": {"cor": False}}})
+        await self.sala.receber_votos("Bia", {"votos": {}})
+        self.assertEqual(self.sala.votos["Bia"], {"Ana": {"cor": False}})
+
+    async def test_votos_sem_o_campo(self):
+        await self.assertErro(protocolo.MENSAGEM_INVALIDA, self.sala.receber_votos("Bia", {}))
+
+    async def test_ultimos_votos_juntos_apuram_uma_vez_so(self):
+        await self.sala.receber_votos("Ana", {"votos": {}})
+        await asyncio.gather(
+            self.sala.receber_votos("Bia", {"votos": {}}),
+            self.sala.receber_votos("Caio", {"votos": {}}),
+        )
+        for nome in ("Ana", "Bia", "Caio"):
+            self.assertEqual(self.contar(nome, protocolo.RESULTADO_RODADA), 1)
+        self.assertEqual(self.sala.placar, {"Ana": 30, "Bia": 30, "Caio": 30})
+
+    async def test_prazo_da_votacao(self):
+        self.sala._agendar(0.01, lambda: self.sala._votacao_esgotada(self.sala.rodada))
+        await self.sala.receber_votos("Bia", {"votos": {"Ana": {"cor": False}}})
+        await asyncio.sleep(0.05)
+        self.assertEqual(self.sala.estado, Estado.RESULTADO)
+        # um voto contra, dois "não votou" a favor: continua válida
+        self.assertEqual(self.ultima("Ana", protocolo.RESULTADO_RODADA)["pontos"]["Ana"]["cor"], 10)
+        # voto que chega depois do prazo não dá erro
+        await self.sala.receber_votos("Caio", {"votos": {}})
+        self.assertNotIn(protocolo.ERRO, self.ws["Caio"].tipos())
+
+    async def test_proxima_rodada_depois_do_resultado(self):
+        for nome in ("Ana", "Bia", "Caio"):
+            await self.sala.receber_votos(nome, {"votos": {}})
+        await self.sala.proxima_rodada("Ana", {})
+        self.assertEqual((self.sala.estado, self.sala.rodada), (Estado.JOGANDO, 2))
+        self.assertEqual(self.sala.respostas, {})
+
+
+class TestUltimaRodada(BaseVotacao):
+    limite = 1
+
+    async def test_resultado_e_depois_fim(self):
+        for nome in ("Ana", "Bia", "Caio"):
+            await self.sala.receber_votos(nome, {"votos": {}})
+        tipos = self.ws["Bia"].tipos()
+        self.assertLess(tipos.index(protocolo.RESULTADO_RODADA), tipos.index(protocolo.PARTIDA_ENCERRADA))
+        fim = self.ultima("Bia", protocolo.PARTIDA_ENCERRADA)
+        self.assertEqual(sorted(fim["vencedores"]), ["Ana", "Bia", "Caio"])
+        self.assertEqual(self.sala.estado, Estado.AGUARDANDO)
+
+    async def test_proxima_rodada_no_meio_do_fim_e_recusada(self):
+        await self.sala.receber_votos("Ana", {"votos": {}})
+        await self.sala.receber_votos("Bia", {"votos": {}})
+        resultados = await asyncio.gather(
+            self.sala.receber_votos("Caio", {"votos": {}}),
+            self.sala.proxima_rodada("Ana", {}),
+            return_exceptions=True,
+        )
+        self.assertIsInstance(resultados[1], ErroProtocolo)
+        self.assertEqual(self.sala.rodada, 1)
+        self.assertEqual(self.sala.estado, Estado.AGUARDANDO)
+        self.assertEqual(self.contar("Bia", protocolo.RODADA_INICIADA), 1)
+
+    async def test_nova_partida_depois_do_fim(self):
+        for nome in ("Ana", "Bia", "Caio"):
+            await self.sala.receber_votos(nome, {"votos": {}})
+        await self.sala.iniciar_partida("Ana", CONFIG_OK)
+        self.assertEqual((self.sala.rodada, self.sala.placar["Bia"]), (1, 0))
+
+
+class TestDesconexao(BaseRodada):
+    jogadores_extras = ("Caio",)
+
+    async def test_sobrou_um_cancela_a_partida(self):
+        await self.sala.remover("Caio")
+        await self.sala.remover("Bia")
+        self.assertEqual(self.sala.estado, Estado.AGUARDANDO)
+        self.assertIsNone(self.sala.prazo)
+        self.assertEqual(self.ultima_estado("Ana"), "AGUARDANDO")
+
+    async def test_ultimo_que_faltava_na_coleta_cai(self):
+        await self.sala.receber_stop("Ana", respostas_com(self.letra))
+        await self.sala.receber_respostas("Bia", respostas_com(self.letra))
+        await self.sala.remover("Caio")
+        self.assertEqual(self.sala.estado, Estado.VOTANDO)
+        self.assertEqual(set(self.sala.respostas), {"Ana", "Bia"})
+
+    async def test_ultimo_que_faltava_na_votacao_cai(self):
+        await self.sala.receber_stop("Ana", respostas_com(self.letra))
+        await self.sala.receber_respostas("Bia", respostas_com(self.letra))
+        await self.sala.receber_respostas("Caio", respostas_com(self.letra))
+        await self.sala.receber_votos("Ana", {"votos": {}})
+        await self.sala.receber_votos("Bia", {"votos": {}})
+        await self.sala.remover("Caio")
+        self.assertEqual(self.sala.estado, Estado.RESULTADO)
+        self.assertNotIn("Caio", self.sala.placar)
+
+    async def test_dono_cai_e_o_proximo_continua(self):
+        await self.sala.receber_stop("Ana", respostas_com(self.letra))
+        await self.sala.remover("Ana")
+        self.assertEqual(self.sala.dono, "Bia")
+        await self.sala.receber_respostas("Bia", respostas_com(self.letra))
+        await self.sala.receber_respostas("Caio", respostas_com(self.letra))
+        for nome in ("Bia", "Caio"):
+            await self.sala.receber_votos(nome, {"votos": {}})
+        await self.sala.proxima_rodada("Bia", {})
+        self.assertEqual(self.sala.rodada, 2)
+
+    async def test_sala_vazia_cancela_o_timer(self):
+        prazo = self.sala.prazo
+        for nome in ("Ana", "Bia", "Caio"):
+            await self.sala.remover(nome)
+        await asyncio.sleep(0)
+        self.assertTrue(prazo.cancelled())
+
+    def ultima_estado(self, nome: str) -> str:
+        return [m["data"]["estado"] for m in self.ws[nome].recebidas if m["type"] == protocolo.SALA_ATUALIZADA][-1]
+
+
 if __name__ == "__main__":
     unittest.main()
