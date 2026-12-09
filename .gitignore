@@ -3,3 +3,7 @@ _privado/
 
 # Enunciado do professor: não publicar no repositório público
 Aplicacao Distribuida.pdf
+
+# Python
+__pycache__/
+.venv/
