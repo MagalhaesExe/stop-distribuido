@@ -1,6 +1,6 @@
 # Especificação do Protocolo: Stop Distribuído
 
-Versão 1.0 (08/12/2026)
+Versão 1.1 (09/12/2026)
 
 Este documento define **como** clientes (navegadores) e servidor se comunicam:
 transporte, formato das mensagens, vocabulário, máquina de estados da sala,
@@ -56,7 +56,9 @@ com `erro` (código `MENSAGEM_INVALIDA`) e **não alteram o estado** da sala.
 - `entrar_sala`: se a sala não existe, ela é **criada** e quem entrou vira o **dono**.
 - `iniciar_partida`: `modo = "rodadas"` encerra após `limite` rodadas;
   `modo = "pontos"` encerra quando alguém atinge `limite` pontos.
-  As categorias são livres (mínimo 3, máximo 10).
+  As categorias são livres (mínimo 3, máximo 10, até 30 caracteres cada, sem
+  repetidas ignorando maiúsculas e acentos). No modo `"rodadas"`, `limite` vai
+  de 1 a 22, pois as letras não se repetem (ver 6.7).
 - `enviar_votos`: `true` = resposta válida, `false` = inválida. O jogador
   **não vota nas próprias respostas**. Votos omitidos contam como `true`.
 
@@ -95,7 +97,8 @@ com `erro` (código `MENSAGEM_INVALIDA`) e **não alteram o estado** da sala.
 
 Cada sala no servidor está sempre em **exatamente um** estado. Uma mensagem só é
 aceita se fizer sentido no estado atual; caso contrário recebe `ESTADO_INVALIDO`
-(ou é ignorada silenciosamente, no caso do STOP concorrente; ver 6.1).
+(exceções: o STOP concorrente, ver 6.1, e o `enviar_respostas` repetido ou
+atrasado, ver 6.2).
 
 ```mermaid
 stateDiagram-v2
@@ -170,6 +173,11 @@ sequenceDiagram
 - Ao receber `stop_acionado`, o cliente **trava os campos e envia
   automaticamente** `enviar_respostas`.
 - Prazo de coleta: **3 segundos**. Quem não enviar no prazo fica com respostas vazias.
+- Vale a **primeira** resposta de cada jogador. `enviar_respostas` repetido (ex.: de
+  quem deu STOP) ou que chega com a coleta já encerrada (`VOTANDO`/`RESULTADO`) é
+  **ignorado sem erro**: o reenvio automático torna isso comum.
+- Respostas são cortadas em 50 caracteres; categorias que não são da partida são descartadas.
+- A coleta termina quando **todos enviaram** ou quando o prazo vence, o que vier primeiro.
 
 ### 6.3 Validação automática (antes da votação)
 Uma resposta é **automaticamente inválida** (não vai à votação) se:
@@ -195,7 +203,8 @@ Para cada categoria, considerando apenas respostas válidas, normalizadas
 
 ### 6.6 Término da partida (configurado pelo dono)
 - `modo = "rodadas"`: termina após `limite` rodadas.
-- `modo = "pontos"`: termina ao final da rodada em que alguém atingir `limite` pontos.
+- `modo = "pontos"`: termina ao final da rodada em que alguém atingir `limite` pontos,
+  ou quando as 22 letras acabarem.
 - Vencedores: maior placar (empate → todos os empatados vencem).
 
 ### 6.7 Letras
