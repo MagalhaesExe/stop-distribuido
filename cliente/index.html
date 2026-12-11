@@ -76,7 +76,20 @@ Fruta</textarea>
         <button type="submit" id="botao-stop" class="botao-stop" disabled>STOP!</button>
       </form>
     </section>
-    <!-- TODO [Cliente] Tela de votação (tela-votacao) -->
+  <section id="tela-votacao" class="tela" hidden>
+      <div class="cabecalho-rodada">
+        <h2>Votação</h2>
+        <span>Tempo: <strong id="tempo-votacao">--</strong>s</span>
+      </div>
+
+      <p class="dica">Desmarque as respostas que você considera inválidas. Você não vota nas suas.</p>
+      <p id="progresso-votacao" class="aviso" hidden></p>
+
+      <form id="form-votacao">
+        <div id="lista-votacao"></div>
+        <button type="submit" id="botao-votar">Enviar votos</button>
+      </form>
+    </section>
     <!-- TODO [Cliente] Placar / resultado final (tela-resultado) -->
   </main>
 

@@ -130,3 +130,41 @@ button:disabled { background: #999; cursor: not-allowed; }
   color: #664d03;
   font-weight: 600;
 }
+
+.bloco-categoria {
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #eee;
+}
+
+.bloco-categoria h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  color: #1f3a5f;
+}
+
+.item-voto {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.35rem 0;
+}
+
+.item-voto label {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.resposta-invalida {
+  color: #8a1c17;
+  text-decoration: line-through;
+}
+
+.tag-status {
+  font-size: 0.85rem;
+  color: #666;
+}

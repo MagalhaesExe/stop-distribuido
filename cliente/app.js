@@ -79,7 +79,23 @@ rodada_iniciada(data) {
     // reenvia mesmo pra quem deu STOP: o servidor ignora duplicata sem erro
     enviar("enviar_respostas", { respostas: coletarRespostas() });
   },
-  // TODO [Cliente] Tela de votação: votacao_iniciada, progresso
+votacao_iniciada(data) {
+    esconderErro();
+    $("#progresso-votacao").hidden = true;
+    $("#botao-votar").disabled = false;
+    $("#botao-votar").textContent = "Enviar votos";
+    renderizarVotacao(data.respostas, data.auto_invalidas);
+    iniciarTimer("#tempo-votacao", data.prazo_s);
+    mostrarTela("tela-votacao");
+  },
+
+  progresso(data) {
+    if (data.fase === "votacao") {
+      const el = $("#progresso-votacao");
+      el.textContent = `Votos recebidos: ${data.concluidos} / ${data.total}`;
+      el.hidden = false;
+    }
+  },
   // TODO [Cliente] Placar / resultado final: resultado_rodada, partida_encerrada
 };
 
@@ -240,4 +256,81 @@ function pararTimer() {
     clearInterval(estado.timer);
     estado.timer = null;
   }
+}
+
+$("#form-votacao").addEventListener("submit", (evento) => {
+  evento.preventDefault();
+  esconderErro();
+  enviar("enviar_votos", { votos: coletarVotos() });
+  // trava a tela até o resultado chegar
+  document.querySelectorAll("#lista-votacao input[type=checkbox]").forEach((cb) => {
+    cb.disabled = true;
+  });
+  $("#botao-votar").disabled = true;
+  $("#botao-votar").textContent = "Votos enviados, aguardando os outros...";
+});
+
+function renderizarVotacao(respostas, autoInvalidas) {
+  const container = $("#lista-votacao");
+  container.replaceChildren();
+  const jogadores = Object.keys(respostas);
+
+  for (const cat of estado.categorias) {
+    const bloco = document.createElement("div");
+    bloco.className = "bloco-categoria";
+    const titulo = document.createElement("h3");
+    titulo.textContent = cat;
+    bloco.append(titulo);
+
+    for (const jogador of jogadores) {
+      const texto = respostas[jogador]?.[cat] || "";
+      const invalidaAuto = (autoInvalidas[jogador] || []).includes(cat);
+      const linha = document.createElement("div");
+      linha.className = "item-voto";
+
+      const info = document.createElement("span");
+      const nome = document.createElement("strong");
+      nome.textContent = `${jogador}: `;
+      const valor = document.createElement("span");
+      valor.textContent = texto || "(vazio)";
+      if (invalidaAuto) valor.className = "resposta-invalida";
+      info.append(nome, valor);
+      linha.append(info);
+
+      if (invalidaAuto) {
+        const tag = document.createElement("span");
+        tag.className = "tag-status";
+        tag.textContent = "inválida (auto)";
+        linha.append(tag);
+      } else if (jogador === estado.eu) {
+        const tag = document.createElement("span");
+        tag.className = "tag-status";
+        tag.textContent = "sua resposta";
+        linha.append(tag);
+      } else {
+        const label = document.createElement("label");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = true; // padrão válida: jogador só desmarca o que discordar
+        cb.dataset.jogador = jogador;
+        cb.dataset.categoria = cat;
+        label.append(cb, "Válida");
+        linha.append(label);
+      }
+
+      bloco.append(linha);
+    }
+
+    container.append(bloco);
+  }
+}
+
+function coletarVotos() {
+  const votos = {};
+  document.querySelectorAll("#lista-votacao input[type=checkbox]").forEach((cb) => {
+    const { jogador, categoria } = cb.dataset;
+    if (!votos[jogador]) votos[jogador] = {};
+    votos[jogador][categoria] = cb.checked;
+  });
+  return votos;
 }
