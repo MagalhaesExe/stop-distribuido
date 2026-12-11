@@ -178,7 +178,7 @@ function atualizarLobby(data) {
   }
 
   // se a partida foi cancelada por falta de jogadores, volta pro lobby
-  if (aguardando && estado.eu !== null) {
+  if (aguardando && estado.eu !== null && !estado.mostrandoFim) {
     pararTimer();
     mostrarTela("tela-lobby");
   }
