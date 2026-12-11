@@ -1,3 +1,12 @@
+/*
+ * Descrição: Lógica do cliente web do Stop Distribuído. Gerencia a conexão WebSocket,
+ *            troca de mensagens JSON conforme docs/PROTOCOLO.md, cronômetros e
+ *            atualização das telas (lobby, rodada, STOP, votação e placar).
+ * Autor: Alex Magalhães e Henrique Bittencourt
+ * Criação: 09/12/2026
+ * Atualização: 11/12/2026
+ */
+
 "use strict";
 
 const estado = {

@@ -1,3 +1,11 @@
+/*
+ * Descrição: Estilos visuais e layout responsivo das telas do cliente web
+ *            do Stop Distribuído (formulários, cronômetro, votação e tabelas de placar).
+ * Autor: Alex Magalhães e Henrique Bittencourt
+ * Criação: 09/12/2026
+ * Atualização: 11/12/2026
+ */
+
 * { box-sizing: border-box; }
 
 body {
