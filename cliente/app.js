@@ -1,6 +1,3 @@
-// cliente do Stop Distribuído.
-// fala com o servidor por WebSocket trocando JSON no formato
-// {"type": ..., "data": {...}} (ver docs/PROTOCOLO.md).
 "use strict";
 
 const estado = {
@@ -49,6 +46,7 @@ const tratadores = {
     estado.dono = data.dono;
     $("#estado-sala").textContent = data.estado;
     renderizarJogadores(data.jogadores);
+    atualizarLobby(data);
   },
 
   erro(data) {
@@ -68,6 +66,48 @@ $("#form-entrada").addEventListener("submit", (evento) => {
     sala: $("#campo-sala").value.trim(),
   });
 });
+
+$("#campo-modo").addEventListener("change", () => {
+  const modo = $("#campo-modo").value;
+  const campoLimite = $("#campo-limite");
+  if (modo === "rodadas") {
+    campoLimite.max = "22"; // letras não se repetem
+    if (Number(campoLimite.value) > 22) campoLimite.value = "5";
+  } else {
+    campoLimite.removeAttribute("max");
+    if (Number(campoLimite.value) < 10) campoLimite.value = "100";
+  }
+});
+
+$("#form-config").addEventListener("submit", (evento) => {
+  evento.preventDefault();
+  esconderErro();
+  const categorias = $("#campo-categorias").value
+    .split("\n")
+    .map((c) => c.trim())
+    .filter(Boolean);
+  enviar("iniciar_partida", {
+    categorias,
+    modo: $("#campo-modo").value,
+    limite: Number.parseInt($("#campo-limite").value, 10),
+  });
+});
+
+function atualizarLobby(data) {
+  const souDono = estado.eu !== null && estado.eu === data.dono;
+  const aguardando = data.estado === "AGUARDANDO";
+  $("#form-config").hidden = !(souDono && aguardando);
+  $("#aviso-espera").hidden = !(!souDono && aguardando);
+
+  const suficientes = data.jogadores.length >= 2;
+  $("#botao-iniciar").disabled = !suficientes;
+  $("#dica-jogadores").hidden = suficientes;
+
+  // se a partida foi cancelada por falta de jogadores, volta pro lobby
+  if (aguardando && estado.eu !== null) {
+    mostrarTela("tela-lobby");
+  }
+}
 
 function $(seletor) {
   return document.querySelector(seletor);

@@ -66,3 +66,24 @@ button:disabled { background: #999; cursor: not-allowed; }
 #lista-jogadores li { padding: 0.25rem 0; }
 
 .marcador { color: #666; font-size: 0.9rem; }
+
+.linha {
+  display: flex;
+  gap: 1rem;
+}
+
+.linha label { flex: 1; }
+
+.aviso, .dica {
+  color: #555;
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+#form-config {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #ddd;
+}
+
+#form-config h3 { margin: 0; }

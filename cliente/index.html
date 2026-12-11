@@ -32,9 +32,34 @@
       <p>Estado: <strong id="estado-sala"></strong></p>
       <h3>Jogadores</h3>
       <ul id="lista-jogadores"></ul>
-      <!-- TODO [Cliente] Lobby + configuração do dono:
-           formulário (categorias, modo, limite) visível só para o dono,
-           enviando iniciar_partida -->
+      <p id="aviso-espera" class="aviso" hidden>Aguardando o dono iniciar a partida...</p>
+      <form id="form-config" hidden>
+        <h3>Configurar partida</h3>
+        <label>Categorias (uma por linha, de 3 a 10)
+          <textarea id="campo-categorias" rows="6" required>Nome
+Cidade
+Animal
+Cor
+Objeto
+Fruta</textarea>
+        </label>
+
+        <div class="linha">
+          <label>Modo
+            <select id="campo-modo">
+              <option value="rodadas">Por rodadas</option>
+              <option value="pontos">Por pontos</option>
+            </select>
+          </label>
+
+          <label>Limite
+            <input id="campo-limite" type="number" min="1" max="22" value="5" required>
+          </label>
+        </div>
+
+        <button type="submit" id="botao-iniciar" disabled>Iniciar partida</button>
+        <small id="dica-jogadores" class="dica">Precisa de pelo menos 2 jogadores para começar.</small>
+      </form>
     </section>
 
     <!-- TODO [Cliente] Formulário da rodada + botão STOP (tela-rodada) -->
