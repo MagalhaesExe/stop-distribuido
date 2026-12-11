@@ -90,7 +90,26 @@ Fruta</textarea>
         <button type="submit" id="botao-votar">Enviar votos</button>
       </form>
     </section>
-    <!-- TODO [Cliente] Placar / resultado final (tela-resultado) -->
+    <section id="tela-resultado" class="tela" hidden>
+      <h2 id="titulo-resultado">Resultado da rodada</h2>
+      <p id="banner-vencedores" class="banner-vencedores" hidden></p>
+
+      <div id="bloco-pontos-rodada">
+        <h3>Pontos desta rodada</h3>
+        <div class="tabela-wrap">
+          <table id="tabela-rodada"></table>
+        </div>
+      </div>
+
+      <h3>Placar geral</h3>
+      <table id="tabela-placar"></table>
+
+      <div class="acoes-resultado">
+        <button type="button" id="botao-proxima-rodada" hidden>Próxima rodada</button>
+        <p id="aviso-proxima-rodada" class="aviso" hidden>Aguardando o dono iniciar a próxima rodada...</p>
+        <button type="button" id="botao-voltar-lobby" hidden>Voltar ao lobby</button>
+      </div>
+    </section>
   </main>
 
   <script src="/static/app.js"></script>

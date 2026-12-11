@@ -6,6 +6,7 @@ const estado = {
   dono: null,
   categorias: [],
   timer: null,
+  mostrandoFim: false,
 };
 
 const protocoloWs = location.protocol === "https:" ? "wss" : "ws";
@@ -56,6 +57,7 @@ const tratadores = {
   },
 
 rodada_iniciada(data) {
+    estado.mostrandoFim = false;
     esconderErro();
     estado.categorias = data.categorias;
     $("#num-rodada").textContent = data.rodada;
@@ -96,7 +98,34 @@ votacao_iniciada(data) {
       el.hidden = false;
     }
   },
-  // TODO [Cliente] Placar / resultado final: resultado_rodada, partida_encerrada
+resultado_rodada(data) {
+    pararTimer();
+    esconderErro();
+    estado.mostrandoFim = false;
+    $("#titulo-resultado").textContent = "Resultado da rodada";
+    $("#banner-vencedores").hidden = true;
+    $("#bloco-pontos-rodada").hidden = false;
+    renderizarTabelaRodada(data.pontos);
+    renderizarPlacar(data.placar);
+    atualizarAcoesResultado(false);
+    mostrarTela("tela-resultado");
+  },
+
+  partida_encerrada(data) {
+    pararTimer();
+    esconderErro();
+    estado.mostrandoFim = true;
+    $("#titulo-resultado").textContent = "Fim de partida!";
+    const banner = $("#banner-vencedores");
+    const plural = data.vencedores.length > 1;
+    banner.textContent = plural
+      ? `Empate! Vencedores: ${data.vencedores.join(", ")}`
+      : `Vencedor: ${data.vencedores[0] || "-"}`;
+    banner.hidden = false;
+    renderizarPlacar(data.placar);
+    atualizarAcoesResultado(true);
+    mostrarTela("tela-resultado");
+  },
 };
 
 $("#form-entrada").addEventListener("submit", (evento) => {
@@ -143,6 +172,10 @@ function atualizarLobby(data) {
   const suficientes = data.jogadores.length >= 2;
   $("#botao-iniciar").disabled = !suficientes;
   $("#dica-jogadores").hidden = suficientes;
+
+  if (data.estado === "RESULTADO" && !estado.mostrandoFim) {
+    atualizarAcoesResultado(false);
+  }
 
   // se a partida foi cancelada por falta de jogadores, volta pro lobby
   if (aguardando && estado.eu !== null) {
@@ -333,4 +366,80 @@ function coletarVotos() {
     votos[jogador][categoria] = cb.checked;
   });
   return votos;
+}
+
+$("#botao-proxima-rodada").addEventListener("click", () => {
+  esconderErro();
+  $("#botao-proxima-rodada").disabled = true;
+  enviar("proxima_rodada");
+});
+
+$("#botao-voltar-lobby").addEventListener("click", () => {
+  estado.mostrandoFim = false;
+  mostrarTela("tela-lobby");
+});
+
+function atualizarAcoesResultado(fim) {
+  const souDono = estado.eu !== null && estado.eu === estado.dono;
+  $("#botao-proxima-rodada").hidden = fim || !souDono;
+  $("#botao-proxima-rodada").disabled = false;
+  $("#aviso-proxima-rodada").hidden = fim || souDono;
+  $("#botao-voltar-lobby").hidden = !fim;
+}
+
+function renderizarTabelaRodada(pontos) {
+  const tabela = $("#tabela-rodada");
+  tabela.replaceChildren();
+
+  const thead = document.createElement("thead");
+  const cab = document.createElement("tr");
+  for (const col of ["Jogador", ...estado.categorias, "Total"]) {
+    const th = document.createElement("th");
+    th.textContent = col;
+    cab.append(th);
+  }
+  thead.append(cab);
+  tabela.append(thead);
+
+  const tbody = document.createElement("tbody");
+  for (const [jogador, porCat] of Object.entries(pontos)) {
+    const tr = document.createElement("tr");
+    const tdNome = document.createElement("td");
+    tdNome.textContent = jogador;
+    tr.append(tdNome);
+
+    let soma = 0;
+    for (const cat of estado.categorias) {
+      const pts = porCat[cat] ?? 0;
+      soma += pts;
+      const td = document.createElement("td");
+      td.textContent = pts;
+      tr.append(td);
+    }
+
+    const tdTotal = document.createElement("td");
+    tdTotal.innerHTML = `<strong>${soma}</strong>`;
+    tr.append(tdTotal);
+    tbody.append(tr);
+  }
+  tabela.append(tbody);
+}
+
+function renderizarPlacar(placar) {
+  const tabela = $("#tabela-placar");
+  tabela.replaceChildren();
+
+  const thead = document.createElement("thead");
+  thead.innerHTML = "<tr><th>#</th><th>Jogador</th><th>Pontos</th></tr>";
+  tabela.append(thead);
+
+  const ordenado = Object.entries(placar).sort((a, b) => b[1] - a[1]);
+  const tbody = document.createElement("tbody");
+  ordenado.forEach(([jogador, pts], i) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${i + 1}º</td><td></td><td><strong>${pts}</strong></td>`;
+    tr.children[1].textContent = jogador;
+    tbody.append(tr);
+  });
+  tabela.append(tbody);
 }

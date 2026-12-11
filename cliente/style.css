@@ -168,3 +168,42 @@ button:disabled { background: #999; cursor: not-allowed; }
   font-size: 0.85rem;
   color: #666;
 }
+
+.tabela-wrap {
+  overflow-x: auto;
+  margin-bottom: 1.25rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1rem;
+  font-size: 0.95rem;
+}
+
+th, td {
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+}
+
+th {
+  background: #f0f2f5;
+  font-weight: 600;
+}
+
+.banner-vencedores {
+  padding: 0.85rem 1rem;
+  border-radius: 6px;
+  background: #d1e7dd;
+  color: #0f5132;
+  font-weight: 700;
+  text-align: center;
+}
+
+.acoes-resultado {
+  margin-top: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
