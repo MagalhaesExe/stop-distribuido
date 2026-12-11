@@ -1,0 +1,9 @@
+services:
+  stop:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      STOP_HOST: "0.0.0.0"
+      STOP_PORTA: "8080"
+    restart: unless-stopped
