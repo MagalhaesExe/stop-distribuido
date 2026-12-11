@@ -62,7 +62,20 @@ Fruta</textarea>
       </form>
     </section>
 
-    <!-- TODO [Cliente] Formulário da rodada + botão STOP (tela-rodada) -->
+<section id="tela-rodada" class="tela" hidden>
+      <div class="cabecalho-rodada">
+        <span>Rodada <strong id="num-rodada">1</strong></span>
+        <span class="letra-badge" id="letra-rodada">?</span>
+        <span>Tempo: <strong id="tempo-rodada">--</strong>s</span>
+      </div>
+
+      <p id="aviso-stop" class="aviso-stop" hidden></p>
+
+      <form id="form-rodada">
+        <div id="campos-categorias"></div>
+        <button type="submit" id="botao-stop" class="botao-stop" disabled>STOP!</button>
+      </form>
+    </section>
     <!-- TODO [Cliente] Tela de votação (tela-votacao) -->
     <!-- TODO [Cliente] Placar / resultado final (tela-resultado) -->
   </main>

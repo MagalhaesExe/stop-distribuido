@@ -4,6 +4,8 @@ const estado = {
   eu: null,
   sala: null,
   dono: null,
+  categorias: [],
+  timer: null,
 };
 
 const protocoloWs = location.protocol === "https:" ? "wss" : "ws";
@@ -53,7 +55,30 @@ const tratadores = {
     mostrarErro(`${data.mensagem} (${data.codigo})`);
   },
 
-  // TODO [Cliente] Formulário da rodada + botão STOP: rodada_iniciada, stop_acionado
+rodada_iniciada(data) {
+    esconderErro();
+    estado.categorias = data.categorias;
+    $("#num-rodada").textContent = data.rodada;
+    $("#letra-rodada").textContent = data.letra;
+    $("#aviso-stop").hidden = true;
+    renderizarCamposRodada(data.categorias);
+    iniciarTimer("#tempo-rodada", data.tempo_s);
+    mostrarTela("tela-rodada");
+    const primeiro = $("#campos-categorias input");
+    if (primeiro) primeiro.focus();
+  },
+
+  stop_acionado(data) {
+    pararTimer();
+    travarCamposRodada();
+    const aviso = $("#aviso-stop");
+    aviso.textContent = data.por
+      ? `STOP acionado por ${data.por}! Coletando respostas (${data.prazo_s}s)...`
+      : `Tempo esgotado! Coletando respostas (${data.prazo_s}s)...`;
+    aviso.hidden = false;
+    // reenvia mesmo pra quem deu STOP: o servidor ignora duplicata sem erro
+    enviar("enviar_respostas", { respostas: coletarRespostas() });
+  },
   // TODO [Cliente] Tela de votação: votacao_iniciada, progresso
   // TODO [Cliente] Placar / resultado final: resultado_rodada, partida_encerrada
 };
@@ -105,6 +130,7 @@ function atualizarLobby(data) {
 
   // se a partida foi cancelada por falta de jogadores, volta pro lobby
   if (aguardando && estado.eu !== null) {
+    pararTimer();
     mostrarTela("tela-lobby");
   }
 }
@@ -150,4 +176,68 @@ function mostrarErro(texto) {
 
 function esconderErro() {
   $("#erro").hidden = true;
+}
+
+$("#form-rodada").addEventListener("submit", (evento) => {
+  evento.preventDefault();
+  esconderErro();
+  $("#botao-stop").disabled = true;
+  enviar("stop", { respostas: coletarRespostas() });
+});
+
+function renderizarCamposRodada(categorias) {
+  const container = $("#campos-categorias");
+  container.replaceChildren();
+  for (const cat of categorias) {
+    const label = document.createElement("label");
+    label.textContent = cat;
+    const input = document.createElement("input");
+    input.dataset.categoria = cat;
+    input.maxLength = 50;
+    input.autocomplete = "off";
+    input.addEventListener("input", atualizarBotaoStop);
+    label.append(input);
+    container.append(label);
+  }
+  $("#botao-stop").disabled = true;
+}
+
+function coletarRespostas() {
+  const respostas = {};
+  document.querySelectorAll("#campos-categorias input").forEach((input) => {
+    respostas[input.dataset.categoria] = input.value.trim();
+  });
+  return respostas;
+}
+
+function atualizarBotaoStop() {
+  const inputs = [...document.querySelectorAll("#campos-categorias input")];
+  const todosPreenchidos = inputs.length > 0 && inputs.every((i) => i.value.trim() !== "");
+  $("#botao-stop").disabled = !todosPreenchidos;
+}
+
+function travarCamposRodada() {
+  document.querySelectorAll("#campos-categorias input").forEach((input) => {
+    input.disabled = true;
+  });
+  $("#botao-stop").disabled = true;
+}
+
+function iniciarTimer(seletor, segundos) {
+  pararTimer();
+  let restante = segundos;
+  const el = $(seletor);
+  el.textContent = restante;
+  estado.timer = setInterval(() => {
+    restante = Math.max(0, restante - 1);
+    el.textContent = restante;
+    if (restante === 0) pararTimer();
+  }, 1000);
+}
+
+function pararTimer() {
+  if (estado.timer !== null) {
+    clearInterval(estado.timer);
+    estado.timer = null;
+  }
 }
