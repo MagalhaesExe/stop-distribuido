@@ -39,20 +39,50 @@ JOGADORES_INSUFICIENTES = "JOGADORES_INSUFICIENTES"
 
 class ErroProtocolo(Exception):
     def __init__(self, codigo: str, mensagem: str):
+        """Inicializa uma exceção de erro previsto pelo protocolo.
+
+        Parâmetros:
+            codigo (str): código padronizado do erro (ex.: NOME_EM_USO).
+            mensagem (str): descrição legível do motivo do erro.
+        Retorno:
+            None.
+        """
         super().__init__(mensagem)
         self.codigo = codigo
         self.mensagem = mensagem
 
 
 def montar(tipo: str, data: dict | None = None) -> str:
+    """Serializa uma mensagem do protocolo no envelope JSON.
+
+    Parâmetros:
+        tipo (str): nome do tipo da mensagem.
+        data (dict | None): conteúdo da mensagem (padrão: dicionário vazio).
+    Retorno:
+        str: string JSON pronta para envio via WebSocket.
+    """
     return json.dumps({"type": tipo, "data": data or {}}, ensure_ascii=False)
 
 
 def montar_erro(erro: ErroProtocolo) -> str:
+    """Converte uma instância de ErroProtocolo em mensagem JSON de erro.
+
+    Parâmetros:
+        erro (ErroProtocolo): exceção contendo código e mensagem.
+    Retorno:
+        str: string JSON do tipo "erro".
+    """
     return montar(ERRO, {"codigo": erro.codigo, "mensagem": erro.mensagem})
 
 
 def interpretar(texto: str) -> tuple[str, dict]:
+    """Valida e desserializa um texto JSON recebido no envelope do protocolo.
+
+    Parâmetros:
+        texto (str): frame textual recebido pelo WebSocket.
+    Retorno:
+        tuple[str, dict]: par (tipo, dados) extraído da mensagem.
+    """
     try:
         msg = json.loads(texto)
     except json.JSONDecodeError:

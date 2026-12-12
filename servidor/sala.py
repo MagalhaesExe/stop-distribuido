@@ -38,6 +38,13 @@ class Jogador:
     ws: web.WebSocketResponse
 
     async def enviar(self, texto: str) -> None:
+        """Envia uma mensagem textual pela conexão WebSocket do jogador.
+
+        Parâmetros:
+            texto (str): mensagem JSON serializada.
+        Retorno:
+            None.
+        """
         await self.ws.send_str(texto)
 
 
@@ -45,7 +52,13 @@ EM_PARTIDA = (Estado.JOGANDO, Estado.COLETANDO, Estado.VOTANDO, Estado.RESULTADO
 
 
 def _validar_config(data: dict) -> tuple[list[str], str, int]:
-    """confere o `data` do iniciar_partida e devolve (categorias, modo, limite)."""
+    """Valida categorias, modo e limite recebidos em iniciar_partida.
+
+    Parâmetros:
+        data (dict): dicionário de configuração enviado pelo dono da sala.
+    Retorno:
+        tuple[list[str], str, int]: tupla (categorias, modo, limite) validada.
+    """
 
     def invalida(mensagem: str) -> ErroProtocolo:
         return ErroProtocolo(protocolo.CONFIG_INVALIDA, mensagem)
@@ -78,6 +91,13 @@ def _validar_config(data: dict) -> tuple[list[str], str, int]:
 
 class Sala:
     def __init__(self, nome: str):
+        """Inicializa o estado da sala, placar e estruturas auxiliares de rodada.
+
+        Parâmetros:
+            nome (str): identificador único da sala.
+        Retorno:
+            None.
+        """
         self.nome = nome
         self.jogadores: dict[str, Jogador] = {}  # o dict guarda a ordem de entrada
         self.dono: str | None = None
@@ -100,9 +120,23 @@ class Sala:
 
     @property
     def vazia(self) -> bool:
+        """Indica se não há nenhum jogador conectado na sala.
+
+        Parâmetros:
+            Nenhum.
+        Retorno:
+            bool: True se a sala estiver sem jogadores, False caso contrário.
+        """
         return not self.jogadores
 
     def adicionar(self, jogador: Jogador) -> None:
+        """Adiciona um jogador à sala em AGUARDANDO e define o primeiro como dono.
+
+        Parâmetros:
+            jogador (Jogador): jogador a ser incluído na sala.
+        Retorno:
+            None.
+        """
         # síncrono de propósito: sem await entre checar o nome e incluir
         if self.estado != Estado.AGUARDANDO:
             raise ErroProtocolo(protocolo.PARTIDA_EM_ANDAMENTO, "a partida desta sala já começou")
@@ -113,7 +147,13 @@ class Sala:
             self.dono = jogador.nome
 
     async def remover(self, nome: str) -> None:
-        """saída ou queda de um jogador, em qualquer estado (seção 7)."""
+        """Trata saída ou queda de um jogador, atualizando dono, placar e fase atual.
+
+        Parâmetros:
+            nome (str): nome do jogador que desconectou.
+        Retorno:
+            None.
+        """
         self.jogadores.pop(nome, None)
         if self.dono == nome:
             self.dono = next(iter(self.jogadores), None)
@@ -141,13 +181,34 @@ class Sala:
         await self.enviar_estado()
 
     def _todos_em(self, feitos: dict) -> bool:
+        """Verifica se todos os jogadores ativos já constam no dicionário informado.
+
+        Parâmetros:
+            feitos (dict): registro de respostas ou votos recebidos por jogador.
+        Retorno:
+            bool: True se todos os jogadores da sala estiverem em `feitos`.
+        """
         return all(j in feitos for j in self.jogadores)
 
     def estado_publico(self) -> dict:
-        """dados da mensagem `sala_atualizada`."""
+        """Monta o dicionário público enviado na mensagem `sala_atualizada`.
+
+        Parâmetros:
+            Nenhum.
+        Retorno:
+            dict: dados contendo lista de jogadores, dono e estado atual.
+        """
         return {"jogadores": list(self.jogadores), "dono": self.dono, "estado": self.estado.value}
 
     async def broadcast(self, tipo: str, data: dict | None = None) -> None:
+        """Envia uma mensagem do protocolo para todos os jogadores da sala.
+
+        Parâmetros:
+            tipo (str): tipo da mensagem a transmitir.
+            data (dict | None): payload da mensagem.
+        Retorno:
+            None.
+        """
         texto = protocolo.montar(tipo, data)
         destinatarios = list(self.jogadores.values())  # cópia: a sala pode mudar durante os awaits
         resultados = await asyncio.gather(
@@ -158,29 +219,72 @@ class Sala:
                 log.warning("falha ao enviar %s para %s: %r", tipo, jogador.nome, resultado)
 
     async def enviar_estado(self) -> None:
+        """Faz broadcast da mensagem `sala_atualizada` com o estado atual da sala.
+
+        Parâmetros:
+            Nenhum.
+        Retorno:
+            None.
+        """
         await self.broadcast(protocolo.SALA_ATUALIZADA, self.estado_publico())
 
     def _exigir_dono(self, nome: str) -> None:
+        """Valida se o jogador informado é o dono atual da sala.
+
+        Parâmetros:
+            nome (str): nome do jogador que solicitou a ação.
+        Retorno:
+            None (lança ErroProtocolo se não for o dono).
+        """
         if nome != self.dono:
             raise ErroProtocolo(protocolo.NAO_E_DONO, "apenas o dono da sala pode fazer isso")
 
     def _exigir_estado(self, *estados: Estado) -> None:
+        """Valida se o estado atual da sala está entre os estados permitidos.
+
+        Parâmetros:
+            *estados (Estado): estados válidos para a operação.
+        Retorno:
+            None (lança ErroProtocolo se o estado for inválido).
+        """
         if self.estado not in estados:
             raise ErroProtocolo(
                 protocolo.ESTADO_INVALIDO, f"mensagem não aceita no estado {self.estado.value}"
             )
 
     def _agendar(self, segundos: float, ao_esgotar) -> None:
-        """troca o timer da fase atual. `ao_esgotar` é uma função que devolve corrotina."""
+        """Cancela o timer anterior e agenda uma nova tarefa de timeout para a fase atual.
+
+        Parâmetros:
+            segundos (float): tempo de espera em segundos.
+            ao_esgotar (Callable): função sem argumentos que retorna a corrotina a executar.
+        Retorno:
+            None.
+        """
         self._cancelar_prazo()
         self.prazo = asyncio.create_task(self._esperar(segundos, ao_esgotar))
 
     def _cancelar_prazo(self) -> None:
+        """Cancela a tarefa de timeout ativa, se existir.
+
+        Parâmetros:
+            Nenhum.
+        Retorno:
+            None.
+        """
         if self.prazo is not None:
             self.prazo.cancel()
             self.prazo = None
 
     async def _esperar(self, segundos: float, ao_esgotar) -> None:
+        """Aguarda o prazo configurado e executa o callback de expiração.
+
+        Parâmetros:
+            segundos (float): duração do timeout em segundos.
+            ao_esgotar (Callable): fábrica de corrotina chamada ao vencer o prazo.
+        Retorno:
+            None.
+        """
         await asyncio.sleep(segundos)
         # solta antes de chamar: se ao_esgotar agendar o próximo prazo,
         # o _cancelar_prazo lá dentro cancelaria esta própria task
@@ -192,7 +296,14 @@ class Sala:
             log.exception("erro no prazo da sala %s", self.nome)
 
     async def iniciar_partida(self, nome: str, data: dict) -> None:
-        """mensagem `iniciar_partida` (só o dono, só em AGUARDANDO)."""
+        """Valida permissão e configuração do dono e inicia uma nova partida.
+
+        Parâmetros:
+            nome (str): nome do jogador que solicitou o início.
+            data (dict): configuração de categorias, modo e limite.
+        Retorno:
+            None.
+        """
         self._exigir_dono(nome)
         self._exigir_estado(Estado.AGUARDANDO)
         if len(self.jogadores) < config.MIN_JOGADORES:
@@ -208,6 +319,13 @@ class Sala:
         await self._iniciar_rodada()
 
     async def _iniciar_rodada(self) -> None:
+        """Sorteia a próxima letra, agenda o timeout da rodada e notifica os jogadores.
+
+        Parâmetros:
+            Nenhum.
+        Retorno:
+            None.
+        """
         letra = regras.sortear_letra(self.letras_usadas)
         if letra is None:
             # no modo "pontos" as 22 letras podem acabar antes de alguém chegar no limite
@@ -236,6 +354,13 @@ class Sala:
         await self.enviar_estado()
 
     async def _tempo_esgotado(self, rodada: int) -> None:
+        """Aciona o STOP automático do servidor quando o tempo da rodada termina.
+
+        Parâmetros:
+            rodada (int): número da rodada associada ao timer disparado.
+        Retorno:
+            None.
+        """
         # timer velho (de outra fase ou rodada) não pode dar STOP na rodada nova
         if self.estado != Estado.JOGANDO or self.rodada != rodada:
             return
@@ -243,7 +368,13 @@ class Sala:
         await self._acionar_stop(por=None)
 
     async def _acionar_stop(self, por: str | None) -> None:
-        """JOGANDO -> COLETANDO. por = None quando foi o tempo que acabou."""
+        """Muda o estado para COLETANDO, inicia prazo de coleta e faz broadcast do STOP.
+
+        Parâmetros:
+            por (str | None): nome do jogador que deu STOP, ou None se foi por timeout.
+        Retorno:
+            None.
+        """
         self.estado = Estado.COLETANDO
         rodada = self.rodada
         self._agendar(config.PRAZO_COLETA_S, lambda: self._coleta_esgotada(rodada))
@@ -255,12 +386,25 @@ class Sala:
         await self.enviar_estado()
 
     async def _coleta_esgotada(self, rodada: int) -> None:
+        """Avança para a votação quando o prazo de coleta de respostas vence.
+
+        Parâmetros:
+            rodada (int): número da rodada associada ao timer disparado.
+        Retorno:
+            None.
+        """
         if self.estado != Estado.COLETANDO or self.rodada != rodada:
             return
         await self._iniciar_votacao()
 
     async def _iniciar_votacao(self) -> None:
-        """COLETANDO -> VOTANDO, com as respostas de quem está na sala."""
+        """Prepara respostas coletadas, identifica inválidas automáticas e abre a votação.
+
+        Parâmetros:
+            Nenhum.
+        Retorno:
+            None.
+        """
         vazias = {c: "" for c in self.categorias}
         # quem não enviou no prazo fica com tudo vazio; quem caiu sai, senão a
         # ausência dele na votação contaria como voto a favor de todo mundo
@@ -285,13 +429,26 @@ class Sala:
         await self.enviar_estado()
 
     async def _votacao_esgotada(self, rodada: int) -> None:
+        """Dispara a apuração dos votos quando o prazo de votação vence.
+
+        Parâmetros:
+            rodada (int): número da rodada associada ao timer disparado.
+        Retorno:
+            None.
+        """
         if self.estado != Estado.VOTANDO or self.rodada != rodada:
             return
         log.info("sala %s: prazo da votação esgotado", self.nome)
         await self._apurar()
 
     async def _apurar(self) -> None:
-        """VOTANDO -> RESULTADO, ou fim da partida se a condição do dono foi atingida."""
+        """Apura votos, calcula pontuação, atualiza placar e verifica término da partida.
+
+        Parâmetros:
+            Nenhum.
+        Retorno:
+            None.
+        """
         invalidas = regras.apurar_votos(self.respostas, self.votos, self.automaticas)
         pontos = regras.calcular_pontos(self.respostas, invalidas, self.categorias)
         for jogador, por_categoria in pontos.items():
@@ -314,7 +471,14 @@ class Sala:
             await self.enviar_estado()
 
     def _ler_votos(self, nome: str, data: dict) -> dict[str, dict[str, bool]]:
-        """`data.votos` só com jogadores e categorias da rodada, sem voto em si mesmo."""
+        """Filtra e valida os votos enviados, removendo votos inválidos ou em si mesmo.
+
+        Parâmetros:
+            nome (str): nome do jogador votante.
+            data (dict): payload recebido contendo o campo 'votos'.
+        Retorno:
+            dict[str, dict[str, bool]]: mapa validado de jogador -> categoria -> booleano.
+        """
         bruto = data.get("votos")
         if not isinstance(bruto, dict):
             raise ErroProtocolo(protocolo.MENSAGEM_INVALIDA, "campo 'votos' obrigatório")
@@ -325,7 +489,13 @@ class Sala:
         }
 
     def _ler_respostas(self, data: dict) -> dict[str, str]:
-        """`data.respostas` só com as categorias da partida, e sempre texto."""
+        """Normaliza e limita o tamanho das respostas apenas para as categorias da partida.
+
+        Parâmetros:
+            data (dict): payload recebido contendo o campo 'respostas'.
+        Retorno:
+            dict[str, str]: mapa de categoria -> resposta sanitizada.
+        """
         bruto = data.get("respostas")
         if not isinstance(bruto, dict):
             raise ErroProtocolo(protocolo.MENSAGEM_INVALIDA, "campo 'respostas' obrigatório")
@@ -336,6 +506,14 @@ class Sala:
         }
 
     async def _enviar_progresso(self, fase: str, feitos: dict) -> None:
+        """Notifica a sala sobre quantos jogadores concluíram a fase atual.
+
+        Parâmetros:
+            fase (str): nome da fase ("coleta" ou "votacao").
+            feitos (dict): registros já recebidos na fase.
+        Retorno:
+            None.
+        """
         concluidos = sum(1 for j in self.jogadores if j in feitos)
         await self.broadcast(
             protocolo.PROGRESSO,
@@ -343,7 +521,13 @@ class Sala:
         )
 
     async def _encerrar_partida(self) -> None:
-        """estado FIM, broadcast `partida_encerrada` e volta pro lobby."""
+        """Envia o resultado final com os vencedores e retorna a sala para AGUARDANDO.
+
+        Parâmetros:
+            Nenhum.
+        Retorno:
+            None.
+        """
         self._cancelar_prazo()
         self.estado = Estado.FIM
         placar = dict(self.placar)
@@ -355,7 +539,14 @@ class Sala:
         await self.enviar_estado()
 
     async def receber_stop(self, nome: str, data: dict) -> None:
-        """mensagem `stop`: o ponto de condição de corrida do sistema."""
+        """Processa a mensagem `stop`, resolvendo a condição de corrida de forma atômica.
+
+        Parâmetros:
+            nome (str): nome do jogador que acionou STOP.
+            data (dict): payload contendo as respostas do jogador.
+        Retorno:
+            None.
+        """
         self._exigir_estado(Estado.JOGANDO, Estado.COLETANDO)
         if self.estado == Estado.COLETANDO:
             # perdeu a corrida: o stop vira envio de respostas, nada se perde
@@ -370,7 +561,14 @@ class Sala:
         await self._acionar_stop(por=nome)
 
     async def receber_respostas(self, nome: str, data: dict) -> None:
-        """mensagem `enviar_respostas` (uma vez por jogador, em COLETANDO)."""
+        """Registra as respostas enviadas na coleta e avança para votação ao completar.
+
+        Parâmetros:
+            nome (str): nome do jogador remetente.
+            data (dict): payload contendo o campo 'respostas'.
+        Retorno:
+            None.
+        """
         if self.estado in (Estado.VOTANDO, Estado.RESULTADO):
             # chegou depois da coleta fechar (prazo ou todo mundo já tinha
             # mandado). acontece direto, então não é erro: só não conta
@@ -389,7 +587,14 @@ class Sala:
             await self._enviar_progresso("coleta", self.respostas)
 
     async def receber_votos(self, nome: str, data: dict) -> None:
-        """mensagem `enviar_votos` (uma vez por jogador, em VOTANDO)."""
+        """Registra os votos de um jogador e apura a rodada quando todos votarem.
+
+        Parâmetros:
+            nome (str): nome do jogador votante.
+            data (dict): payload contendo o campo 'votos'.
+        Retorno:
+            None.
+        """
         if self.estado in (Estado.RESULTADO, Estado.FIM):
             # o prazo fechou enquanto o voto vinha: mesmo caso da resposta atrasada
             return
@@ -404,7 +609,14 @@ class Sala:
             await self._enviar_progresso("votacao", self.votos)
 
     async def proxima_rodada(self, nome: str, data: dict) -> None:
-        """mensagem `proxima_rodada` (só o dono, em RESULTADO)."""
+        """Inicia a próxima rodada após a exibição do resultado (somente pelo dono).
+
+        Parâmetros:
+            nome (str): nome do jogador solicitante.
+            data (dict): payload da mensagem (vazio).
+        Retorno:
+            None.
+        """
         self._exigir_dono(nome)
         self._exigir_estado(Estado.RESULTADO)
         await self._iniciar_rodada()
@@ -412,18 +624,46 @@ class Sala:
 
 class Salas:
     def __init__(self):
+        """Inicializa o repositório em memória das salas ativas no servidor.
+
+        Parâmetros:
+            Nenhum.
+        Retorno:
+            None.
+        """
         self._salas: dict[str, Sala] = {}
 
     def obter_ou_criar(self, nome: str) -> Sala:
+        """Retorna a sala existente com o nome informado ou cria uma nova.
+
+        Parâmetros:
+            nome (str): nome identificador da sala.
+        Retorno:
+            Sala: instância da sala encontrada ou recém-criada.
+        """
         if nome not in self._salas:
             self._salas[nome] = Sala(nome)
             log.info("sala criada: %s", nome)
         return self._salas[nome]
 
     def descartar_se_vazia(self, sala: Sala) -> None:
+        """Remove a sala da memória caso não restem jogadores conectados nela.
+
+        Parâmetros:
+            sala (Sala): instância da sala a ser verificada.
+        Retorno:
+            None.
+        """
         if sala.vazia and self._salas.get(sala.nome) is sala:
             del self._salas[sala.nome]
             log.info("sala removida: %s", sala.nome)
 
     def __len__(self) -> int:
+        """Retorna a quantidade de salas ativas atualmente no servidor.
+
+        Parâmetros:
+            Nenhum.
+        Retorno:
+            int: número total de salas em memória.
+        """
         return len(self._salas)

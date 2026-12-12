@@ -17,9 +17,12 @@ from . import config
 
 
 def normalizar(texto: str) -> str:
-    """forma canônica pra comparar respostas: minúsculas, sem acento, sem espaço nas pontas.
+    """Converte um texto para a forma canónica (minúsculas, sem acentos e sem espaços nas pontas).
 
-    ex.: "  São Paulo " -> "sao paulo". usada pra checar a letra e achar resposta repetida.
+    Parâmetros:
+        texto (str): texto original a normalizar (ex.: "  São Paulo ").
+    Retorno:
+        str: texto normalizado (ex.: "sao paulo").
     """
     # NFD separa "ã" em "a" + til; aí é só jogar fora as marcas
     decomposto = unicodedata.normalize("NFD", texto.strip().lower())
@@ -27,14 +30,28 @@ def normalizar(texto: str) -> str:
 
 
 def respostas_completas(respostas: dict, categorias: list[str]) -> bool:
-    """true se todas as categorias têm resposta. é a condição pra apertar STOP."""
+    """Verifica se todas as categorias da partida possuem uma resposta não vazia.
+
+    Parâmetros:
+        respostas (dict): mapa de categoria para resposta submetida pelo jogador.
+        categorias (list[str]): lista de categorias válidas na partida.
+    Retorno:
+        bool: True se todas as categorias estiverem preenchidas, False caso contrário.
+    """
     return all(
         isinstance(respostas.get(c), str) and respostas[c].strip() for c in categorias
     )
 
 
 def sortear_letra(usadas: set[str], rng: random.Random | None = None) -> str | None:
-    """sorteia uma letra de config.LETRAS que ainda não saiu. None se acabaram."""
+    """Sorteia uma letra disponível de config.LETRAS que ainda não tenha sido usada.
+
+    Parâmetros:
+        usadas (set[str]): conjunto de letras já sorteadas na partida.
+        rng (random.Random | None): gerador aleatório opcional (útil para testes).
+    Retorno:
+        str | None: letra sorteada ou None caso não existam letras disponíveis.
+    """
     disponiveis = [l for l in config.LETRAS if l not in usadas]
     if not disponiveis:
         return None
@@ -42,7 +59,14 @@ def sortear_letra(usadas: set[str], rng: random.Random | None = None) -> str | N
 
 
 def auto_invalidas(respostas: dict, letra: str) -> dict[str, set[str]]:
-    """inválidas sem precisar de voto: vazias ou que não começam com a letra."""
+    """Identifica respostas automaticamente inválidas (vazias ou que não começam pela letra da rodada).
+
+    Parâmetros:
+        respostas (dict): mapa {jogador: {categoria: str}} com as respostas da rodada.
+        letra (str): letra sorteada para a rodada atual.
+    Retorno:
+        dict[str, set[str]]: mapa de jogador para o conjunto de categorias invalidadas automaticamente.
+    """
     letra = normalizar(letra)
     # vazia cai junto: "".startswith("m") é False
     return {
@@ -52,10 +76,14 @@ def auto_invalidas(respostas: dict, letra: str) -> dict[str, set[str]]:
 
 
 def apurar_votos(respostas: dict, votos: dict, automaticas: dict) -> dict[str, set[str]]:
-    """inválidas finais: as automáticas + as que perderam na votação.
+    """Determina as respostas inválidas finais combinando as automáticas com a votação por maioria simples.
 
-    inválida só se votos contra > votos a favor. empate, voto em branco e
-    quem não votou contam como válida. voto na própria resposta é ignorado.
+    Parâmetros:
+        respostas (dict): mapa {jogador: {categoria: str}} com as respostas da rodada.
+        votos (dict): mapa {votante: {jogador: {categoria: bool}}} com os votos recebidos.
+        automaticas (dict): mapa {jogador: set(categoria)} de respostas já invalidadas automaticamente.
+    Retorno:
+        dict[str, set[str]]: mapa de jogador para o conjunto final de categorias inválidas.
     """
     invalidas = {j: set(automaticas.get(j, set())) for j in respostas}
 
@@ -74,6 +102,16 @@ def apurar_votos(respostas: dict, votos: dict, automaticas: dict) -> dict[str, s
 
 
 def _voto(votos: dict, votante: str, jogador: str, cat: str):
+    """Obtém de forma segura o voto de um votante para a resposta de um jogador numa categoria.
+
+    Parâmetros:
+        votos (dict): estrutura completa de votos recebidos.
+        votante (str): nome do jogador que votou.
+        jogador (str): nome do jogador autor da resposta.
+        cat (str): nome da categoria avaliada.
+    Retorno:
+        Any: valor booleano do voto ou None se o registo estiver ausente ou malformado.
+    """
     # vem do cliente: qualquer nível pode não ser dict
     cedula = votos.get(votante)
     do_jogador = cedula.get(jogador) if isinstance(cedula, dict) else None
@@ -81,9 +119,14 @@ def _voto(votos: dict, votante: str, jogador: str, cat: str):
 
 
 def calcular_pontos(respostas: dict, invalidas: dict, categorias: list[str]) -> dict[str, dict[str, int]]:
-    """pontos por jogador e categoria: 10 única, 5 repetida, 0 vazia ou inválida.
+    """Calcula a pontuação por jogador e categoria (10 única, 5 repetida, 0 vazia ou inválida).
 
-    "repetida" = outro jogador deu a mesma resposta depois do normalizar.
+    Parâmetros:
+        respostas (dict): mapa {jogador: {categoria: str}} com as respostas da rodada.
+        invalidas (dict): mapa {jogador: set(categoria)} com as respostas consideradas inválidas.
+        categorias (list[str]): lista de categorias da partida.
+    Retorno:
+        dict[str, dict[str, int]]: mapa de jogador para categoria com os respetivos pontos.
     """
     pontos = {j: {} for j in respostas}
     for cat in categorias:
@@ -101,10 +144,15 @@ def calcular_pontos(respostas: dict, invalidas: dict, categorias: list[str]) -> 
 
 
 def partida_terminou(modo: str, limite: int, rodada: int, placar: dict[str, int]) -> bool:
-    """fim da partida, do jeito que o dono configurou.
+    """Verifica se a condição de término configurada para a partida foi atingida.
 
-    "rodadas": acaba quando rodada >= limite.
-    "pontos":  acaba quando alguém chega em placar >= limite.
+    Parâmetros:
+        modo (str): modo de jogo ("rodadas" ou "pontos").
+        limite (int): número máximo de rodadas ou pontuação alvo para vencer.
+        rodada (int): número da rodada atual já concluída.
+        placar (dict[str, int]): pontuação acumulada por jogador.
+    Retorno:
+        bool: True se a partida tiver terminado, False caso contrário.
     """
     if modo == "rodadas":
         return rodada >= limite
@@ -114,8 +162,13 @@ def partida_terminou(modo: str, limite: int, rodada: int, placar: dict[str, int]
 
 
 def vencedores(placar: dict[str, int]) -> list[str]:
-    """quem tem o maior placar. se empatar, volta todos os empatados."""
+    """Devolve a lista de jogadores com a pontuação mais elevada no placar.
+
+    Parâmetros:
+        placar (dict[str, int]): pontuação final acumulada por jogador.
+    Retorno:
+        list[str]: lista com o nome do vencedor ou dos jogadores empatados em primeiro lugar.
+    """
     if not placar:
         return []
     maior = max(placar.values())
-    return [j for j, p in placar.items() if p == maior]

@@ -21,12 +21,26 @@ CHAVE_SALAS = web.AppKey("salas", Salas)
 
 class Sessao:
     def __init__(self, ws: web.WebSocketResponse):
+        """Armazena o vínculo entre uma conexão WebSocket, o jogador e sua sala.
+
+        Parâmetros:
+            ws (web.WebSocketResponse): conexão WebSocket ativa do cliente.
+        Retorno:
+            None.
+        """
         self.ws = ws
         self.jogador: Jogador | None = None
         self.sala: Sala | None = None
 
 
 async def tratar_websocket(request: web.Request) -> web.WebSocketResponse:
+    """Gerencia o ciclo de vida completo de uma conexão WebSocket de cliente.
+
+    Parâmetros:
+        request (web.Request): requisição HTTP de upgrade para WebSocket.
+    Retorno:
+        web.WebSocketResponse: conexão WebSocket encerrada ao final do loop.
+    """
     ws = web.WebSocketResponse(heartbeat=config.HEARTBEAT_S)
     await ws.prepare(request)
     salas = request.app[CHAVE_SALAS]
@@ -44,6 +58,15 @@ async def tratar_websocket(request: web.Request) -> web.WebSocketResponse:
 
 
 async def processar(sessao: Sessao, salas: Salas, texto: str) -> None:
+    """Interpreta uma mensagem recebida, despacha para o tratador e responde erros.
+
+    Parâmetros:
+        sessao (Sessao): sessão do cliente remetente.
+        salas (Salas): gerenciador global de salas ativas.
+        texto (str): payload JSON recebido pelo WebSocket.
+    Retorno:
+        None.
+    """
     try:
         tipo, data = protocolo.interpretar(texto)
         tratador = DESPACHO.get(tipo)
@@ -57,6 +80,14 @@ async def processar(sessao: Sessao, salas: Salas, texto: str) -> None:
 
 
 def _texto_obrigatorio(data: dict, campo: str) -> str:
+    """Extrai e valida um campo textual obrigatório dentro do limite de caracteres.
+
+    Parâmetros:
+        data (dict): dicionário de dados da mensagem recebida.
+        campo (str): nome da chave obrigatória a validar.
+    Retorno:
+        str: texto validado e sem espaços nas pontas.
+    """
     valor = data.get(campo)
     if not isinstance(valor, str) or not valor.strip():
         raise ErroProtocolo(protocolo.MENSAGEM_INVALIDA, f"campo {campo!r} obrigatório")
@@ -69,6 +100,15 @@ def _texto_obrigatorio(data: dict, campo: str) -> str:
 
 
 async def entrar_sala(sessao: Sessao, salas: Salas, data: dict) -> None:
+    """Trata o pedido de entrada do jogador em uma sala (criando-a se não existir).
+
+    Parâmetros:
+        sessao (Sessao): sessão WebSocket do cliente.
+        salas (Salas): gerenciador global de salas.
+        data (dict): dados contendo 'nome' e 'sala'.
+    Retorno:
+        None.
+    """
     if sessao.sala is not None:
         raise ErroProtocolo(protocolo.ESTADO_INVALIDO, "você já está em uma sala")
     nome = _texto_obrigatorio(data, "nome")
@@ -88,6 +128,14 @@ async def entrar_sala(sessao: Sessao, salas: Salas, data: dict) -> None:
 
 
 async def sair(sessao: Sessao, salas: Salas) -> None:
+    """Remove o jogador da sala ao desconectar e descarta a sala se ficar vazia.
+
+    Parâmetros:
+        sessao (Sessao): sessão WebSocket que foi encerrada.
+        salas (Salas): gerenciador global de salas.
+    Retorno:
+        None.
+    """
     sala, jogador = sessao.sala, sessao.jogador
     if sala is None or jogador is None:
         return
